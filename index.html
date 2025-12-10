@@ -1,0 +1,1007 @@
+<!DOCTYPE html>
+<html lang="en-us">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>American Roulette with Bank and Chips (Payouts) - Multiplayer - Drag & Drop Chips on Intersections</title>
+<style>
+  body {
+    background: #121212;
+    color: #eee;
+    font-family: Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    margin: 0; padding: 15px 20px 40px;
+  }
+  #wheelCanvas {
+    border: 6px solid #0af;
+    border-radius: 50%;
+    background: #000;
+    margin-top: 20px;
+  }
+  #buttonsRow {
+    margin-top: 20px;
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  button {
+    padding: 12px 28px;
+    font-size: 1.2em;
+    background: #0af;
+    border: none;
+    border-radius: 8px;
+    cursor: pointer;
+    color: #000;
+    box-shadow: 0 0 10px #08c;
+    user-select: none;
+  }
+  button:disabled {
+    background: #055;
+    cursor: wait;
+    box-shadow: none;
+  }
+  #resultBoard {
+    margin-top: 30px;
+    width: 960px;
+    max-width: 100vw;
+    background: #222;
+    border-radius: 8px;
+    padding: 15px 20px;
+    box-shadow: 0 0 15px #0af;
+    font-size: 1.3em;
+    min-height: 80px;
+    text-align: center;
+    white-space: pre-line;
+  }
+
+  /* Container wrapper for betting boards */
+  #betBoardContainer {
+    position: relative;
+    width: 960px;
+    max-width: 100vw;
+  }
+
+  /* Betting Board container using grid */
+  #betBoard {
+    margin-top: 30px;
+    background: #222;
+    border-radius: 8px;
+    box-shadow: 0 0 15px #0af;
+    display: grid;
+    grid-template-columns: 60px 60px 20px 60px 60px 60px 20px 80px 80px;
+    grid-auto-rows: 50px;
+    gap: 2px;
+    padding: 8px;
+    user-select: none;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* Invisible intersection grid overlay */
+  #intersectionGrid {
+    position: absolute;
+    top: 0; left: 0;
+    width: 100%; height: 100%;
+    display: grid;
+    /* 9 columns for intersections (one more than betBoard) */
+    grid-template-columns: repeat(9, 60px);
+    grid-template-rows: repeat(16, 50px);
+    gap: 2px;
+    z-index: 2;
+    pointer-events: none; /* disabled by default */
+  }
+
+  /* Intersection cells are small squares centered at intersections */
+  .intersectionCell {
+    pointer-events: auto;
+    width: 12px;
+    height: 12px;
+    background: transparent;
+    border-radius: 50%;
+    margin: auto;
+    cursor: pointer;
+    transition: background-color 0.2s ease;
+    position: relative;
+    z-index: 3;
+  }
+  .intersectionCell:hover,
+  .intersectionCell.dragover {
+    background-color: rgba(0, 170, 255, 0.5);
+  }
+
+  /* General bet cell style */
+  .betCell, .dozenCell, .outsideCell {
+    border: 1.5px solid #444;
+    border-radius: 4px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+    font-size: 1em;
+    position: relative;
+    cursor: pointer;
+    transition: background-color 0.25s;
+    user-select: none;
+    color: #ddd;
+    z-index: 1;
+  }
+
+  .betCell:hover, .dozenCell:hover, .outsideCell:hover {
+    filter: brightness(1.3);
+  }
+
+  /* Colors */
+  .green {
+    background-color: #004400;
+    border-color: #0a0;
+    color: #afa;
+  }
+  .red {
+    background-color: #8b0000;
+    border-color: #b22222;
+    color: #f88;
+  }
+  .black {
+    background-color: #222;
+    border-color: #555;
+    color: #ccc;
+  }
+
+  /* Special cells */
+  #betBoard > .zeroCell, #betBoard > .doubleZeroCell {
+    text-align: center;
+    font-size: 1.2em;
+  }
+
+  .zeroCell, .doubleZeroCell {
+    grid-row: 1;
+  }
+
+  /* Dozens row */
+  .dozenCell {
+    grid-column: span 1;
+    text-align: center;
+    font-size: 1.1em;
+    background-color: #111;
+    border-color: #444;
+  }
+
+  /* 2-to-1 cells below number columns */
+  .twoToOneCell {
+    text-align: center;
+    background-color: #222;
+    border-color: #555;
+    font-size: 0.9em;
+    color: #ccc;
+  }
+
+  /* Outside bets (right side) */
+  .outsideCell {
+    font-size: 0.9em;
+  }
+
+  .outsideCell.red {
+    background-color: #8b0000;
+    border-color: #b22222;
+    color: #f88;
+  }
+  .outsideCell.black {
+    background-color: #222;
+    border-color: #555;
+    color: #ccc;
+  }
+  .outsideCell.green {
+    background-color: #004400;
+    border-color: #0a0;
+    color: #afa;
+  }
+
+  /* Bet amount text */
+  .betAmount {
+    position: absolute;
+    top: 4px;
+    right: 6px;
+    font-size: 0.85em;
+    color: #0af;
+    font-weight: bold;
+    pointer-events: none;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: center;
+    gap: 2px;
+  }
+
+  /* Multiplier label */
+  .multiplierLabel {
+    position: absolute;
+    bottom: 4px;
+    left: 6px;
+    font-size: 0.75em;
+    color: #ffd;
+    background: rgba(0,0,0,0.25);
+    padding: 2px 6px;
+    border-radius: 6px;
+    pointer-events: none;
+  }
+
+  /* Chip Selector */
+  #chipSelector {
+    margin-top: 30px;
+    display: flex;
+    gap: 15px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .chip {
+    width: 60px;
+    height: 60px;
+    border-radius: 50%;
+    background: linear-gradient(145deg, #222, #111);
+    border: 3px solid #0af;
+    color: #0af;
+    font-weight: bold;
+    font-size: 1.1em;
+    line-height: 60px;
+    text-align: center;
+    cursor: pointer;
+    user-select: none;
+    box-shadow: 0 0 10px #08c inset;
+    transition: transform 0.2s, box-shadow 0.2s;
+  }
+  .chip.selected {
+    background: linear-gradient(145deg, #0088ff, #005577);
+    border-color: #08f;
+    box-shadow: 0 0 20px #33aaff;
+    transform: scale(1.1);
+    color: #ccf;
+  }
+
+  /* Info display */
+  #infoBar {
+    margin-top: 20px;
+    width: 960px;
+    max-width: 100vw;
+    display: flex;
+    justify-content: space-between;
+    font-size: 1.3em;
+    font-weight: bold;
+    color: #0af;
+    user-select: none;
+  }
+
+  /* Player selectors container */
+  #playerSelectors {
+    margin-top: 15px;
+    display: flex;
+    justify-content: center;
+    gap: 12px;
+  }
+  #playerSelectors button {
+    padding: 8px 15px;
+    font-weight: bold;
+    border-radius: 6px;
+    cursor: pointer;
+    border: 2px solid #444;
+    background-color: #222;
+    color: #ddd;
+    transition: all 0.3s;
+  }
+  #playerSelectors button.active {
+    border-color: #0af;
+    background-color: #0055aa;
+    color: #ccf;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="wheelCanvas" width="400" height="400" aria-label="Roulette wheel"></canvas>
+
+<!-- Player selectors go here dynamically -->
+<div id="playerSelectors"></div>
+
+<div id="chipSelector" aria-label="Select chip amount">
+  <!-- chips generated below -->
+</div>
+
+<div id="infoBar">
+  <div id="totalBet">Player 1 Total Bet: $0</div>
+  <div id="bankBalance">Player 1 Bank: $10,000</div>
+</div>
+
+<div id="buttonsRow">
+  <button id="spinButton" disabled>Spin the Wheel!</button>
+  <button id="clearBetsButton" disabled>Clear Bets</button>
+</div>
+
+<div id="resultBoard" aria-live="polite">Place bets to start</div>
+
+<!-- Betting Board Container -->
+<div id="betBoardContainer" aria-label="American roulette betting board with intersection betting">
+  <div id="betBoard" aria-label="Betting board. Click cells to place bets."></div>
+  <div id="intersectionGrid" aria-hidden="true"></div> <!-- Invisible intersections grid overlay -->
+</div>
+
+<script>
+  const canvas = document.getElementById('wheelCanvas');
+  const ctx = canvas.getContext('2d');
+  const spinBtn = document.getElementById('spinButton');
+  const clearBetsBtn = document.getElementById('clearBetsButton');
+  const resultBoard = document.getElementById('resultBoard');
+  const betBoard = document.getElementById('betBoard');
+  const chipSelector = document.getElementById('chipSelector');
+  const totalBetDisplay = document.getElementById('totalBet');
+  const bankBalanceDisplay = document.getElementById('bankBalance');
+  const playerSelectorsDiv = document.getElementById('playerSelectors');
+  const intersectionGrid = document.getElementById('intersectionGrid');
+
+  // Multiplayer support for up to 4 players
+  const MAX_PLAYERS = 4;
+
+  // American roulette wheel numbers clockwise including 0 and 00
+  const segments = [
+    "0", "28", "9", "26", "30", "11", "7", "20", "32", "17",
+    "5", "22", "34", "15", "3", "24", "36", "13", "1",
+    "00", "27", "10", "25", "29", "12", "8", "19", "31", "18",
+    "6", "21", "33", "16", "4", "23", "35", "14", "2"
+  ];
+  const numSegments = segments.length;
+  const anglePerSegment = (2 * Math.PI) / numSegments;
+
+  // Colors mapping for segments
+  const segmentColors = segments.map(n => {
+    if (n === "0" || n === "00") return "green";
+    const redNumbers = [
+      "1","3","5","7","9","12","14","16","18","19",
+      "21","23","25","27","30","32","34","36"
+    ];
+    return redNumbers.includes(n) ? "red" : "black";
+  });
+
+  // Chips denominations and colors
+  const chips = [
+    {value: 500, color: '#d32f2f'},  // Red
+    {value: 250, color: '#388e3c'},  // Green
+    {value: 100, color: '#000000'},  // Black
+    {value: 50, color: '#fbc02d'},   // Yellow
+    {value: 10, color: '#7b1fa2'},   // Purple
+    {value: 5, color: '#f57c00'}     // Orange
+  ];
+
+  // Max total bet allowed
+  const MAX_BET = 10000;
+
+  // Players array: each with bank and bets map
+  let players = [];
+  for (let i = 0; i < MAX_PLAYERS; i++) {
+    players.push({
+      bank: MAX_BET,
+      bets: {},
+    });
+  }
+
+  // Active player index (0-based)
+  let activePlayerIndex = 0;
+
+  // Current selected chip value
+  let currentChip = chips[0].value;
+
+  // ------------------------------------
+  // Corner (intersection) bets definition:
+  // Key format: "corner_1_2_4_5"
+  // This covers numbers 1,2,4,5 and pays 8:1
+  const cornerBets = [
+    {key:'corner_1_2_4_5', numbers:['1','2','4','5']},
+    {key:'corner_2_3_5_6', numbers:['2','3','5','6']},
+    {key:'corner_4_5_7_8', numbers:['4','5','7','8']},
+    {key:'corner_5_6_8_9', numbers:['5','6','8','9']},
+    {key:'corner_7_8_10_11', numbers:['7','8','10','11']},
+    {key:'corner_8_9_11_12', numbers:['8','9','11','12']},
+    {key:'corner_10_11_13_14', numbers:['10','11','13','14']},
+    {key:'corner_11_12_14_15', numbers:['11','12','14','15']},
+    {key:'corner_13_14_16_17', numbers:['13','14','16','17']},
+    {key:'corner_14_15_17_18', numbers:['14','15','17','18']},
+    {key:'corner_16_17_19_20', numbers:['16','17','19','20']},
+    {key:'corner_17_18_20_21', numbers:['17','18','20','21']},
+    {key:'corner_19_20_22_23', numbers:['19','20','22','23']},
+    {key:'corner_20_21_23_24', numbers:['20','21','23','24']},
+    {key:'corner_22_23_25_26', numbers:['22','23','25','26']},
+    {key:'corner_23_24_26_27', numbers:['23','24','26','27']},
+    {key:'corner_25_26_28_29', numbers:['25','26','28','29']},
+    {key:'corner_26_27_29_30', numbers:['26','27','29','30']},
+    {key:'corner_28_29_31_32', numbers:['28','29','31','32']},
+    {key:'corner_29_30_32_33', numbers:['29','30','32','33']},
+    {key:'corner_31_32_34_35', numbers:['31','32','34','35']},
+    {key:'corner_32_33_35_36', numbers:['32','33','35','36']}
+  ];
+
+  // ------------------------------------
+
+  function createPlayerSelectors() {
+    playerSelectorsDiv.innerHTML = '';
+    for (let i = 0; i < MAX_PLAYERS; i++) {
+      const btn = document.createElement('button');
+      btn.textContent = `Player ${i+1}`;
+      btn.classList.toggle('active', i === activePlayerIndex);
+      btn.addEventListener('click', () => {
+        activePlayerIndex = i;
+        updatePlayerSelectors();
+        updateBetAmounts();
+        updateTotalBet();
+        updateButtons();
+        clearResultBoard();
+      });
+      playerSelectorsDiv.appendChild(btn);
+    }
+  }
+
+  function updatePlayerSelectors() {
+    Array.from(playerSelectorsDiv.children).forEach((btn, idx) => {
+      btn.classList.toggle('active', idx === activePlayerIndex);
+    });
+  }
+
+  function updateTotalBet() {
+    const player = players[activePlayerIndex];
+    const total = Object.values(player.bets).reduce((a,b) => a + b, 0);
+    totalBetDisplay.textContent = `Player ${activePlayerIndex + 1} Total Bet: $${total}`;
+    bankBalanceDisplay.textContent = `Player ${activePlayerIndex + 1} Bank: $${player.bank.toLocaleString()}`;
+  }
+
+  // Create chip buttons with draggable attribute
+  function createChipSelector() {
+    chipSelector.innerHTML = '';
+    chips.forEach(chip => {
+      const chipDiv = document.createElement('div');
+      chipDiv.className = 'chip';
+      chipDiv.textContent = chip.value;
+      chipDiv.title = `Select $${chip.value} chip`;
+      chipDiv.style.background = `radial-gradient(circle at center, ${chip.color} 60%, #000 90%)`;
+      chipDiv.setAttribute('draggable', 'true');
+      if (chip.value === currentChip) chipDiv.classList.add('selected');
+      chipDiv.addEventListener('click', () => {
+        currentChip = chip.value;
+        document.querySelectorAll('.chip').forEach(c => c.classList.remove('selected'));
+        chipDiv.classList.add('selected');
+      });
+      chipDiv.addEventListener('dragstart', e => {
+        e.dataTransfer.setData('text/plain', chip.value);
+        e.dataTransfer.effectAllowed = 'copy';
+      });
+      chipSelector.appendChild(chipDiv);
+    });
+  }
+
+  // Helper to create cell DOM elements for bets (with multiplier label)
+  function createCell(text, betName, colorClass='', additionalClass='', multiplierLabel='') {
+    const cell = document.createElement('div');
+    cell.className = `betCell ${colorClass} ${additionalClass}`.trim();
+    cell.textContent = text;
+    cell.dataset.bet = betName;
+    const betAmount = document.createElement('div');
+    betAmount.className = 'betAmount';
+    cell.appendChild(betAmount);
+    if (multiplierLabel) {
+      const m = document.createElement('div');
+      m.className = 'multiplierLabel';
+      m.textContent = multiplierLabel;
+      cell.appendChild(m);
+    }
+    cell.addEventListener('click', onBetClick);
+    return cell;
+  }
+
+  function createBetBoard() {
+    betBoard.innerHTML = '';
+
+    betBoard.style.gridTemplateColumns =
+      '60px 60px 20px 60px 60px 60px 20px 80px 80px';
+
+    // Place 0 and 00 on top above numbers, each single cell
+    const zeroCell = createCell('0', '0', 'green zeroCell', '', '35:1');
+    zeroCell.style.gridColumn = '4';
+    zeroCell.style.gridRow = '1';
+    betBoard.appendChild(zeroCell);
+
+    const doubleZeroCell = createCell('00', '00', 'green zeroCell', '', '35:1');
+    doubleZeroCell.style.gridColumn = '5';
+    doubleZeroCell.style.gridRow = '1';
+    betBoard.appendChild(doubleZeroCell);
+
+    // Red, Black, Odd, Even on left columns (1,2), rows 2-5
+    const leftOutsideBets = [
+      { label: 'Red', color: 'red', mult: '1:1' },
+      { label: 'Black', color: 'black', mult: '1:1' },
+      { label: 'Odd', color: 'black', mult: '1:1' },
+      { label: 'Even', color: 'red', mult: '1:1' },
+    ];
+    leftOutsideBets.forEach((bet, i) => {
+      const cell = createCell(bet.label, bet.label, `outsideCell ${bet.color}`, '', bet.mult);
+      cell.style.gridColumn = '1 / span 2';
+      cell.style.gridRow = (i + 2);
+      betBoard.appendChild(cell);
+    });
+
+    // Number columns 4-6, rows 2-13 (12 rows)
+    const cols = [
+      [34, 31, 28, 25, 22, 19, 16, 13, 10, 7, 4, 1],
+      [35, 32, 29, 26, 23, 20, 17, 14, 11, 8, 5, 2],
+      [36, 33, 30, 27, 24, 21, 18, 15, 12, 9, 6, 3],
+    ];
+
+    for (let colIdx = 0; colIdx < 3; colIdx++) {
+      for (let row = 0; row < 12; row++) {
+        const num = cols[colIdx][11 - row];
+        const color = segmentColors[segments.indexOf(num.toString())];
+        const cell = createCell(num, num.toString(), color, '', '35:1');
+        cell.style.gridColumn = (4 + colIdx).toString();
+        cell.style.gridRow = (row + 2).toString();
+        betBoard.appendChild(cell);
+      }
+    }
+
+    // "1-18" vertical cell on right covering half the roulette numbers (6 rows)
+    const oneTo18Cell = createCell('1-18', '1-18', 'outsideCell black', '', '1:1');
+    oneTo18Cell.style.gridColumn = '7';
+    oneTo18Cell.style.gridRow = '2 / span 6';
+    betBoard.appendChild(oneTo18Cell);
+
+    // "19-36" vertical cell covering the other half (6 rows)
+    const nineteenTo36Cell = createCell('19-36', '19-36', 'outsideCell red', '', '1:1');
+    nineteenTo36Cell.style.gridColumn = '7';
+    nineteenTo36Cell.style.gridRow = '8 / span 6';
+    betBoard.appendChild(nineteenTo36Cell);
+
+    // Dozens cells on bottom row below numbers (cols 4-6, row 14)
+    const dozens = ['1st 12', '2nd 12', '3rd 12'];
+    dozens.forEach((label, i) => {
+      const cell = createCell(label, label, '', '', '2:1');
+      cell.style.gridColumn = (4 + i).toString();
+      cell.style.gridRow = '14';
+      cell.classList.add('dozenCell');
+      betBoard.appendChild(cell);
+    });
+
+    // 2 to 1 cells below dozens (cols 4-6, row 15)
+    for (let i = 0; i < 3; i++) {
+      const cell = createCell('2 to 1', `2to1_${i + 1}`, 'black', 'twoToOneCell', '2:1');
+      cell.style.gridColumn = (4 + i).toString();
+      cell.style.gridRow = '15';
+      betBoard.appendChild(cell);
+    }
+  }
+
+  // Build invisible intersection grid cells for corner bets with drag and drop events
+  function buildIntersectionGrid() {
+    intersectionGrid.innerHTML = '';
+
+    const cornerGridPositions = {
+      corner_1_2_4_5: {col:4, row:3},
+      corner_2_3_5_6: {col:5, row:3},
+      corner_4_5_7_8: {col:4, row:4},
+      corner_5_6_8_9: {col:5, row:4},
+      corner_7_8_10_11: {col:4, row:5},
+      corner_8_9_11_12: {col:5, row:5},
+      corner_10_11_13_14: {col:4, row:6},
+      corner_11_12_14_15: {col:5, row:6},
+      corner_13_14_16_17: {col:4, row:7},
+      corner_14_15_17_18: {col:5, row:7},
+      corner_16_17_19_20: {col:4, row:8},
+      corner_17_18_20_21: {col:5, row:8},
+      corner_19_20_22_23: {col:4, row:9},
+      corner_20_21_23_24: {col:5, row:9},
+      corner_22_23_25_26: {col:4, row:10},
+      corner_23_24_26_27: {col:5, row:10},
+      corner_25_26_28_29: {col:4, row:11},
+      corner_26_27_29_30: {col:5, row:11},
+      corner_28_29_31_32: {col:4, row:12},
+      corner_29_30_32_33: {col:5, row:12},
+      corner_31_32_34_35: {col:4, row:13},
+      corner_32_33_35_36: {col:5, row:13}
+    };
+
+    for(let r=1; r<=16; r++){
+      for(let c=1; c<=9; c++){
+        const cell = document.createElement('div');
+        if((c === 4 || c === 5) && r >= 3 && r <= 13){
+          let betKey = null;
+          for(const cb of cornerBets){
+            let pos = cornerGridPositions[cb.key];
+            if(pos && pos.col === c && pos.row === r){
+              betKey = cb.key;
+              break;
+            }
+          }
+          if(betKey){
+            cell.classList.add('intersectionCell');
+            cell.dataset.bet = betKey;
+            cell.title = 'Corner Bet: ' + betKey.split('_').slice(1).join('-');
+            cell.addEventListener('click', onIntersectionClick);
+
+            // Drag & Drop event handlers
+            cell.addEventListener('dragenter', e => {
+              e.preventDefault();
+              cell.classList.add('dragover');
+            });
+            cell.addEventListener('dragover', e => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = 'copy';
+            });
+            cell.addEventListener('dragleave', e => {
+              cell.classList.remove('dragover');
+            });
+            cell.addEventListener('drop', e => {
+              e.preventDefault();
+              cell.classList.remove('dragover');
+              const chipValueStr = e.dataTransfer.getData('text/plain');
+              const chipValue = parseInt(chipValueStr);
+              if(!chipValue){
+                resultBoard.textContent = 'Error: invalid chip value.';
+                return;
+              }
+              placeBet(cell.dataset.bet, chipValue);
+            });
+
+          } else {
+            cell.style.pointerEvents = 'none';
+          }
+        } else {
+          cell.style.pointerEvents = 'none';
+        }
+        intersectionGrid.appendChild(cell);
+      }
+    }
+  }
+
+  // On click on number or outside bet cells
+  function onBetClick(e) {
+    const bet = e.currentTarget.dataset.bet;
+    placeBet(bet, currentChip);
+  }
+
+  // On click on intersection cell (corner bet)
+  function onIntersectionClick(e) {
+    const bet = e.currentTarget.dataset.bet;
+    placeBet(bet, currentChip);
+  }
+
+  // Place a bet helper (can specify chipValue)
+  function placeBet(bet, chipValue) {
+    chipValue = chipValue || currentChip;
+    const player = players[activePlayerIndex];
+    const currentTotal = Object.values(player.bets).reduce((a,b) => a + b, 0);
+
+    if (currentTotal + chipValue > player.bank) {
+      resultBoard.textContent = `Player ${activePlayerIndex+1}: Cannot bet more than your bank ($${player.bank.toLocaleString()})!`;
+      return;
+    }
+
+    player.bets[bet] = (player.bets[bet] || 0) + chipValue;
+    updateBetAmounts();
+    updateButtons();
+    resultBoard.textContent = `Player ${activePlayerIndex+1}: Placed $${chipValue} bet on ${bet}`;
+    updateTotalBet();
+  }
+
+  function updateBetAmounts() {
+    const player = players[activePlayerIndex];
+    // Update normal bets amounts on cells
+    document.querySelectorAll(".betCell, .dozenCell, .outsideCell").forEach(cell => {
+      const betKey = cell.dataset.bet;
+      const amount = player.bets[betKey] || 0;
+      const betAmountDiv = cell.querySelector(".betAmount");
+
+      betAmountDiv.innerHTML = '';
+
+      if (amount > 0) {
+        let remaining = amount;
+        for (const chip of chips) {
+          const count = Math.floor(remaining / chip.value);
+          remaining %= chip.value;
+          for (let i = 0; i < count; i++) {
+            const chipSpan = document.createElement('span');
+            chipSpan.style.display = 'inline-block';
+            chipSpan.style.width = '16px';
+            chipSpan.style.height = '16px';
+            chipSpan.style.borderRadius = '50%';
+            chipSpan.style.background = `radial-gradient(circle at center, ${chip.color} 60%, #000 90%)`;
+            chipSpan.style.margin = '0 1px';
+            chipSpan.title = `$${chip.value}`;
+            betAmountDiv.appendChild(chipSpan);
+          }
+        }
+        if (remaining > 0) {
+          const leftoverText = document.createElement('span');
+          leftoverText.style.fontSize = '0.7em';
+          leftoverText.style.color = '#0af';
+          leftoverText.textContent = `+$${remaining}`;
+          betAmountDiv.appendChild(leftoverText);
+        }
+      }
+    });
+
+    // Update corner bets amount on intersection cells
+    intersectionGrid.querySelectorAll('.intersectionCell').forEach(cell => {
+      const betKey = cell.dataset.bet;
+      let betAmount = player.bets[betKey] || 0;
+      // Clear any existing chip overlays on intersection (remove old)
+      if(cell._chipRenderSpan){
+        cell.removeChild(cell._chipRenderSpan);
+        cell._chipRenderSpan = null;
+      }
+      if(betAmount > 0) {
+        let container = document.createElement('span');
+        container.style.position = 'absolute';
+        container.style.bottom = '20px';
+        container.style.left = '50%';
+        container.style.transform = 'translateX(-50%)';
+        container.style.display = 'flex';
+        container.style.gap = '2px';
+
+        let remaining = betAmount;
+        for (const chip of chips) {
+          const count = Math.floor(remaining / chip.value);
+          remaining %= chip.value;
+          for (let i = 0; i < count; i++) {
+            const chipSpan = document.createElement('span');
+            chipSpan.style.display = 'inline-block';
+            chipSpan.style.width = '16px';
+            chipSpan.style.height = '16px';
+            chipSpan.style.borderRadius = '50%';
+            chipSpan.style.background = `radial-gradient(circle at center, ${chip.color} 60%, #000 90%)`;
+            chipSpan.title = `$${chip.value}`;
+            container.appendChild(chipSpan);
+          }
+        }
+        if (remaining > 0) {
+          const leftoverText = document.createElement('span');
+          leftoverText.style.fontSize = '0.7em';
+          leftoverText.style.color = '#0af';
+          leftoverText.textContent = `+$${remaining}`;
+          container.appendChild(leftoverText);
+        }
+        cell.appendChild(container);
+        cell._chipRenderSpan = container;
+      }
+    });
+  }
+
+  function clearBets() {
+    const player = players[activePlayerIndex];
+    player.bets = {};
+    updateBetAmounts();
+    updateButtons();
+    updateTotalBet();
+    resultBoard.textContent = `Player ${activePlayerIndex+1}: Bets cleared. Place new bets to start.`;
+  }
+
+  function updateButtons() {
+    const player = players[activePlayerIndex];
+    const hasBets = Object.keys(player.bets).length > 0;
+    spinBtn.disabled = !hasBets || player.bank <= 0;
+    clearBetsBtn.disabled = !hasBets;
+  }
+
+  // Payout calculation helper function
+  function payoutMultiplierForBet(betLabel, winningNumber, winningColor) {
+    if (betLabel === winningNumber) {
+      return 36; // 35:1 payout (including stake)
+    }
+    if (betLabel.startsWith('2to1_')) {
+      if (!isNaN(parseInt(winningNumber))) {
+        const wInt = parseInt(winningNumber);
+        const colIdx = (wInt - 1) % 3;
+        const betCol = parseInt(betLabel.split('_')[1],10) - 1;
+        if (colIdx === betCol) return 3;
+      }
+      return 0;
+    }
+    if (betLabel === '1st 12' || betLabel === '2nd 12' || betLabel === '3rd 12') {
+      if (!isNaN(parseInt(winningNumber))) {
+        const wInt = parseInt(winningNumber);
+        if ((betLabel === '1st 12' && wInt >=1 && wInt <=12) ||
+            (betLabel === '2nd 12' && wInt >=13 && wInt <=24) ||
+            (betLabel === '3rd 12' && wInt >=25 && wInt <=36)) {
+          return 3;
+        }
+      }
+      return 0;
+    }
+    if (betLabel === 'Red' && winningColor==='red') return 2;
+    if (betLabel === 'Black' && winningColor==='black') return 2;
+    if (betLabel === 'Odd' && !isNaN(parseInt(winningNumber)) && parseInt(winningNumber) % 2 === 1) return 2;
+    if (betLabel === 'Even' && !isNaN(parseInt(winningNumber)) && parseInt(winningNumber) % 2 === 0 && winningNumber !== '0') return 2;
+    if (betLabel === '1-18' && !isNaN(parseInt(winningNumber)) && parseInt(winningNumber) >=1 && parseInt(winningNumber) <=18) return 2;
+    if (betLabel === '19-36' && !isNaN(parseInt(winningNumber)) && parseInt(winningNumber) >=19 && parseInt(winningNumber) <=36) return 2;
+    // Corner bets payout 8:1 (9x multiplier)
+    if (betLabel.startsWith('corner_')) {
+      // Check if winningNumber is in corner bet numbers
+      const cornerBet = cornerBets.find(cb => cb.key === betLabel);
+      if(cornerBet && cornerBet.numbers.includes(winningNumber)){
+        return 9;
+      }
+      return 0;
+    }
+    return 0;
+  }
+
+  let startAngle = 0;
+  let spinAngleStart = 0;
+  let spinTime = 0;
+  let spinTimeTotal = 0;
+
+  function drawWheel() {
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+    const centerX = canvas.width/2;
+    const centerY = canvas.height/2;
+    const outerRadius = 180;
+    const textRadius = 130;
+
+    for(let i=0; i < numSegments; i++) {
+      const angle = startAngle + i * anglePerSegment;
+      ctx.fillStyle = segmentColors[i] === "green" ? "#008000" :
+                      segmentColors[i] === "red" ? "#f00" : "#000";
+      ctx.beginPath();
+      ctx.moveTo(centerX, centerY);
+      ctx.arc(centerX, centerY, outerRadius, angle, angle + anglePerSegment, false);
+      ctx.lineTo(centerX, centerY);
+      ctx.fill();
+
+      ctx.strokeStyle = "#222";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 14px Arial";
+      ctx.translate(centerX + Math.cos(angle + anglePerSegment / 2)*textRadius,
+                    centerY + Math.sin(angle + anglePerSegment / 2)*textRadius);
+      ctx.rotate(angle + anglePerSegment / 2 + Math.PI / 2);
+      ctx.textAlign = "center";
+      ctx.fillText(segments[i], 0, 0);
+      ctx.restore();
+    }
+
+    // Center circle
+    ctx.beginPath();
+    ctx.arc(centerX, centerY, 40, 0, 2*Math.PI);
+    ctx.fillStyle = "#222";
+    ctx.fill();
+    ctx.lineWidth = 5;
+    ctx.strokeStyle = "#0af";
+    ctx.stroke();
+
+    // Pointer arrow
+    ctx.fillStyle = "#f55";
+    ctx.beginPath();
+    ctx.moveTo(centerX, centerY - outerRadius - 15);
+    ctx.lineTo(centerX - 20, centerY - outerRadius + 25);
+    ctx.lineTo(centerX + 20, centerY - outerRadius + 25);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  function spin() {
+    // Deduct total bets from all players upfront
+    for (let i = 0; i < MAX_PLAYERS; i++) {
+      const totalBet = Object.values(players[i].bets).reduce((a,b) => a + b, 0);
+      if (totalBet > players[i].bank) {
+        resultBoard.textContent = `Player ${i+1} has insufficient bank to cover bets. Spin aborted.`;
+        spinBtn.disabled = false;
+        clearBetsBtn.disabled = false;
+        return;
+      }
+    }
+    for (let i = 0; i < MAX_PLAYERS; i++) {
+      const totalBet = Object.values(players[i].bets).reduce((a,b) => a + b, 0);
+      players[i].bank -= totalBet;
+    }
+    updateTotalBet();
+    updateButtons();
+
+    spinAngleStart = Math.random() * 10 + 15;
+    spinTime = 0;
+    spinTimeTotal = Math.random() * 4000 + 5000;
+    rotateWheel();
+  }
+
+  function rotateWheel() {
+    spinTime += 30;
+    if (spinTime >= spinTimeTotal) {
+      stopRotateWheel();
+      return;
+    }
+    const spinAngle = spinAngleStart * (1 - spinTime / spinTimeTotal);
+    startAngle += (spinAngle * Math.PI / 180);
+    startAngle %= 2 * Math.PI;
+    drawWheel();
+    requestAnimationFrame(rotateWheel);
+  }
+
+  function stopRotateWheel() {
+    drawWheel();
+
+    const degrees = startAngle * 180 / Math.PI + 90;
+    const normalizedDegrees = (360 - (degrees % 360)) % 360;
+    const segmentIndex = Math.floor(normalizedDegrees / (360 / numSegments));
+    const winningNumber = segments[segmentIndex];
+    const winningColor = segmentColors[segmentIndex];
+
+    let message = `Winning Number: ${winningNumber} (${winningColor.toUpperCase()})\n\n`;
+
+    // Calculate payouts for each player
+    for (let i = 0; i < MAX_PLAYERS; i++) {
+      const player = players[i];
+      let totalReturned = 0;
+      let totalBet = 0;
+      let breakdown = [];
+
+      for (const betLabel in player.bets) {
+        const betAmount = player.bets[betLabel];
+        const multiplier = payoutMultiplierForBet(betLabel, winningNumber, winningColor);
+        if (multiplier > 0) {
+          const returned = betAmount * multiplier;
+          totalReturned += returned;
+          breakdown.push(`${betLabel}: bet $${betAmount} → payout ${multiplier}x → returned $${returned}`);
+        } else {
+          breakdown.push(`${betLabel}: bet $${betAmount} → lost`);
+        }
+        totalBet += betAmount;
+      }
+
+      player.bank += totalReturned;
+      player.bets = {}; // Clear bets after spin
+
+      const profit = totalReturned - totalBet;
+      message += `Player ${i+1}:\n  Bet: $${totalBet}\n  Returned: $${totalReturned} (${profit >=0 ? 'Profit' : 'Loss'} $${Math.abs(profit)})\n  Bank: $${player.bank.toLocaleString()}\n  ${breakdown.join('\n  ')}\n\n`;
+    }
+
+    resultBoard.textContent = message.trim();
+
+    // Refresh current player bets, total, buttons
+    updateBetAmounts();
+    updateTotalBet();
+    updateButtons();
+
+    // Disable spin if active player bankrupt
+    if (players[activePlayerIndex].bank <= 0) {
+      spinBtn.disabled = true;
+      clearBetsBtn.disabled = true;
+      resultBoard.textContent += `\nPlayer ${activePlayerIndex + 1} is out of money!`;
+    }
+  }
+
+  function clearResultBoard() {
+    if (resultBoard.textContent.startsWith("Winning Number:")) {
+      resultBoard.textContent = "Place bets to start";
+    }
+  }
+
+  spinBtn.addEventListener('click', () => {
+    spinBtn.disabled = true;
+    clearBetsBtn.disabled = true;
+    resultBoard.textContent = 'Spinning...';
+    spin();
+  });
+
+  clearBetsBtn.addEventListener('click', () => {
+    clearBets();
+  });
+
+  // Initialize all UI and data
+  createPlayerSelectors();
+  updatePlayerSelectors();
+  createChipSelector();
+  createBetBoard();
+  buildIntersectionGrid();
+  drawWheel();
+  updateTotalBet();
+  updateButtons();
+</script>
+
+</body>
+</html>
+
